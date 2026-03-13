@@ -1,59 +1,136 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+## Clean Todo – Laravel 12
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Application de gestion de todos construite avec Laravel 12, en mettant l’accent sur :
 
-## About Laravel
+- **Clean Architecture / SOLID**.
+- **Interface unique** : création, édition inline, changement de statut et suppression se font **sur la page d’index**.
+- **PostgreSQL** comme base de données.
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+---
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+## Prérequis
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+- **PHP** \>= 8.2
+- **Composer**
+- **PostgreSQL**
+- **Node.js** (optionnel si tu veux builder les assets front)
 
-## Learning Laravel
+---
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework. You can also check out [Laravel Learn](https://laravel.com/learn), where you will be guided through building a modern Laravel application.
+## Installation & démarrage
 
-If you don't feel like reading, [Laracasts](https://laracasts.com) can help. Laracasts contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+Depuis la racine du projet (`clean-todo`) :
 
-## Laravel Sponsors
+```bash
+composer install
 
-We would like to extend our thanks to the following sponsors for funding Laravel development. If you are interested in becoming a sponsor, please visit the [Laravel Partners program](https://partners.laravel.com).
+# Copier et adapter la config d'environnement au besoin
+cp .env.example .env
+```
 
-### Premium Partners
+Configurer la base de données dans `.env` (exemple actuel) :
 
-- **[Vehikl](https://vehikl.com)**
-- **[Tighten Co.](https://tighten.co)**
-- **[Kirschbaum Development Group](https://kirschbaumdevelopment.com)**
-- **[64 Robots](https://64robots.com)**
-- **[Curotec](https://www.curotec.com/services/technologies/laravel)**
-- **[DevSquad](https://devsquad.com/hire-laravel-developers)**
-- **[Redberry](https://redberry.international/laravel-development)**
-- **[Active Logic](https://activelogic.com)**
+```env
+DB_CONNECTION=pgsql
+DB_HOST=127.0.0.1
+DB_PORT=5432
+DB_DATABASE=todo-v1
+DB_USERNAME=username
+DB_PASSWORD=password
+```
 
-## Contributing
+Puis :
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+```bash
+php artisan key:generate
+php artisan migrate
+php artisan serve
+```
 
-## Code of Conduct
+L’application est accessible sur `http://localhost:8000`.
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+---
 
-## Security Vulnerabilities
+## Fonctionnalités
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+- **Liste des todos** sur `/` (`TodoController@index`, vue `resources/views/index.blade.php`).
+- **Création** :
+  - Formulaire en haut de la page d’index (titre, description, statut).
+  - Envoi sur la route `todos.store` (`POST /todos`).
+- **Édition inline** :
+  - Chaque ligne du tableau possède des champs éditables (`title`, `description`).
+  - Un bouton **icône “save”** envoie un `PUT` sur `todos.update` (`/todos/{id}`).
+- **Changement de statut** (OCP) :
+  - Boutons icône pour passer un todo en **En attente**, **Terminé**, **Archivé**.
+  - Utilise la route `todos.changeStatus` (`PATCH /todos/{id}/status/{status}`).
+  - Architecture ouverte/fermée via des actions de statut dans le domaine (voir plus bas).
+- **Suppression** :
+  - Bouton icône “trash” dans la colonne Actions.
+  - Route `todos.destroy` (`DELETE /todos/{id}`).
 
-## License
+Les statuts sont affichés en français dans la liste (`En attente`, `Terminé`, `Archivé`).
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+---
+
+## Architecture – gestion des statuts (OCP)
+
+La gestion des statuts respecte le **Open/Closed Principle** :
+on **ajoute** de nouveaux comportements via des classes, sans modifier le cas d’usage existant.
+
+- **Contrat d’action de statut**
+  `app/Domain/Todo/Contracts/TodoStatusAction.php`
+  Chaque action de statut implémente :
+  - `supports(string $status): bool`
+  - `handle(\App\Models\Todo $todo): void`
+
+- **Implémentations existantes** :
+  - `TodoPendingStatus` (`pending`)
+  - `TodoDoneStatus` (`done`)
+  - `TodoArchiveStatus` (`archived`)
+
+- **Cas d’usage** :
+  `app/Domain/Todo/Services/ChangeTodoStatusService.php` implémente
+  `ChangeTodoStatusInterface` et reçoit une collection d’actions (`TodoStatusAction[]`), taggées dans `AppServiceProvider`.
+
+- **Enregistrement dans le conteneur** (`app/Providers/AppServiceProvider.php`) :
+  - Bind de `ChangeTodoStatusInterface` vers `ChangeTodoStatusService`.
+  - Tag de chaque implémentation de `TodoStatusAction`.
+  - Injection des actions taggées dans le service.
+
+**Ajouter un nouveau type de statut** (ex. `in_progress`) :
+1. Créer une classe `TodoInProgressStatus` qui implémente `TodoStatusAction`.
+2. L’enregistrer dans le tag `'todo.status.actions'` dans `AppServiceProvider`.
+
+---
+
+## Structure des principales classes
+
+- **Modèle** : `app/Models/Todo.php`
+  - Champs principaux : `title`, `description`, `status`.
+  - `fillable` configuré pour ces attributs.
+
+- **Repositories** :
+  - `BasePsqlRepository` (`app/Repositories/BasePsqlRepository.php`) : CRUD générique basé sur Eloquent.
+  - `TodoRepository` (`app/Repositories/todo/TodoRepository.php`) : spécialisation pour `Todo`.
+
+- **Contrôleur** : `app/Http/Controllers/TodoController.php`
+  - Injecte `TodoRepository`.
+  - Méthodes : `index`, `store`, `update`, `destroy`, `changeStatus`.
+
+- **Routes** : `routes/web.php`
+  - `/` → `todos.index`
+  - `/todos` (POST) → `todos.store`
+  - `/todos/{id}` (PUT) → `todos.update`
+  - `/todos/{id}` (DELETE) → `todos.destroy`
+  - `/todos/{id}/status/{status}` (PATCH) → `todos.changeStatus`
+
+---
+
+## Tests
+
+Aucun test spécifique au domaine n’a encore été ajouté.
+Tu peux utiliser Pest / PHPUnit déjà installés via :
+
+```bash
+php artisan test
+```
